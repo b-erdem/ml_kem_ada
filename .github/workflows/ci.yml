@@ -34,6 +34,10 @@ jobs:
           printf '\n[configuration.values]\nml_kem.parameter_set = "ML_KEM_%s"\n' "$PARAMETER" >> alire.toml
           alr -n build
           ./bin/test_ml_kem
+          for mode in stall last; do
+            alr -n exec -- gprbuild -p -P boundary/boundary.gpr -XBOUNDARY="$mode" -cargs:Ada -gnata
+            boundary/bin/"$mode"/check_boundary "$mode"
+          done
           for operation in keyGen encapDecap; do
             curl --fail --silent --show-error --location --retry 3 \
               "$VECTOR_ROOT/ML-KEM-${operation}-FIPS203/internalProjection.json" -o "$RUNNER_TEMP/$operation.json"

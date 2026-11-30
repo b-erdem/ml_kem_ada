@@ -18,7 +18,7 @@ library project ML_KEM_Ada is
          "-gnatVa",
          --  Emit per-function .su stack-usage notes alongside .o files.
          --  Cost-free at -O2 and gives downstream users a static
-         --  stack bound for safety-critical sizing. See SECURITY.md.
+         --  frame size to use in call-chain analysis. See SECURITY.md.
          "-fstack-usage");
    end Compiler;
 

@@ -7,12 +7,9 @@
 --  with zero before going out of scope. The Wipe procedures below
 --  do that.
 --
---  The bodies are in a separate compilation unit and the spec
---  carries `Inline => False` so that the compiler cannot see the
---  body at the call site and prove the writes dead. With -O2 and
---  no whole-program LTO this gives a robust zeroisation guarantee;
---  if your build uses LTO, add `-fno-builtin-memset` or call
---  `explicit_bzero(3)` instead.
+--  GNAT's GCC noipa attribute keeps the clearing call opaque to
+--  interprocedural optimization, including when compiling with LTO.
+--  Inspect the emitted code for the actual deployment toolchain.
 
 package ML_KEM.Wipe is
 
@@ -23,16 +20,26 @@ package ML_KEM.Wipe is
      with Inline => False,
           Always_Terminates => True,
           Post => (for all I in X'Range => X (I) = 0);
+   pragma Machine_Attribute (Wipe_Byte_Array, "noipa");
+
+   type Compression_Group is array (0 .. 7) of U16;
+   --  Explicit aliasing requires by-reference passing even for this small array.
+   procedure Wipe_Group (X : aliased in out Compression_Group)
+     with Always_Terminates,
+          Post => (for all V of X => V = 0);
+   pragma Machine_Attribute (Wipe_Group, "noipa");
 
    procedure Wipe_Polynomial (X : in out Polynomial)
      with Inline => False,
           Always_Terminates => True,
           Post => (for all I in X'Range => X (I) = 0);
+   pragma Machine_Attribute (Wipe_Polynomial, "noipa");
 
    procedure Wipe_Poly_Vector (X : in out Poly_Vector)
      with Inline => False,
           Always_Terminates => True,
           Post => (for all I in X'Range =>
                      (for all J in X (I)'Range => X (I) (J) = 0));
+   pragma Machine_Attribute (Wipe_Poly_Vector, "noipa");
 
 end ML_KEM.Wipe;

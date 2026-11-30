@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Encapsulate_Checked` now accepts wrong-length zero-based public keys for
   explicit rejection with runtime contracts enabled.
 - Check all parameter sets against the pinned NIST ACVP sample projections.
+- Fail uniformly with `ML_KEM.Sampling_Error` on matrix-sampling exhaustion.
+  Process one row at a time and eliminate intermediate key and ciphertext copies.
+- Use canonical 12-bit decoding within K-PKE while preserving the raw public
+  decoder. Require the SHA3 update that clears one-shot and permutation scratch.
+- Exercise sampling at the final block and provide a Linux reference probe for
+  native stack use and same-key decapsulation timing.
 
 ## [1.0.0] - 2026-05-06
 

@@ -11,6 +11,11 @@ package body ML_KEM.Wipe is
       end loop;
    end Wipe_Byte_Array;
 
+   procedure Wipe_Group (X : aliased in out Compression_Group) is
+   begin
+      X := [others => 0];
+   end Wipe_Group;
+
    procedure Wipe_Polynomial (X : in out Polynomial) is
    begin
       for I in X'Range loop

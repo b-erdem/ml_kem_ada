@@ -12,3 +12,9 @@
 *.so
 *.a
 AGENTS.md
+
+/tests/boundary/obj/
+/tests/boundary/lib/
+/tests/boundary/bin/
+/tests/reference/obj/
+/tests/reference/bin/

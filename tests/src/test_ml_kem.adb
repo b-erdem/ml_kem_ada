@@ -34,10 +34,44 @@ procedure Test_ML_KEM is
       end if;
    end Check;
 
+   procedure Check_Decode12 is
+      Bytes : ML_KEM.Byte_Array_384;
+      Raw, Canonical : ML_KEM.Polynomial;
+      Correct : Boolean := True;
+   begin
+      --  Sweep all 12-bit words in both packed positions in reverse order.
+      for Block in 0 .. 31 loop
+         for I in 0 .. 127 loop
+            declare
+               X : constant Natural := 128 * Block + I;
+               Y : constant Natural := 4095 - X;
+            begin
+               Bytes (3 * I) := ML_KEM.U8 (X mod 256);
+               Bytes (3 * I + 1) := ML_KEM.U8 (X / 256 + 16 * (Y mod 16));
+               Bytes (3 * I + 2) := ML_KEM.U8 (Y / 16);
+            end;
+         end loop;
+         ML_KEM.Serialize.ByteDecode12 (Bytes, Raw);
+         ML_KEM.Serialize.ByteDecode12_Mod_Q (Bytes, Canonical);
+         for I in 0 .. 127 loop
+            declare
+               X : constant ML_KEM.I16 := ML_KEM.I16 (128 * Block + I);
+               Y : constant ML_KEM.I16 := 4095 - X;
+            begin
+               Correct := Correct and Raw (2 * I) = X and Raw (2 * I + 1) = Y
+                 and Canonical (2 * I) = X mod ML_KEM.Q
+                 and Canonical (2 * I + 1) = Y mod ML_KEM.Q;
+            end;
+         end loop;
+      end loop;
+      Check ("Raw and canonical decoding of every 12-bit word", Correct);
+   end Check_Decode12;
+
    Zero_Poly : constant ML_KEM.Polynomial := [others => 0];
 
 begin
    Put_Line ("=== ML-KEM Phase 1 + 2 Tests ===");
+   Check_Decode12;
    New_Line;
 
    declare

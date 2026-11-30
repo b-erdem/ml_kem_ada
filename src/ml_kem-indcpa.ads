@@ -12,7 +12,8 @@ package ML_KEM.IndCPA is
        SK     : out Byte_Array;
        Coin   : Byte_Array_32)
       with
-        Pre  => PK'First = 0
+        Exceptional_Cases => (Sampling_Error => True),
+       Pre  => PK'First = 0
                 and then SK'First = 0
                 and then PK'Length = ML_KEM.Indcpa_PK_Bytes
                 and then SK'Length = ML_KEM.Indcpa_SK_Bytes;
@@ -23,7 +24,8 @@ package ML_KEM.IndCPA is
        Msg    : Byte_Array_32;
        Coin   : Byte_Array_32)
       with
-        Pre  => PK'First = 0
+        Exceptional_Cases => (Sampling_Error => True),
+       Pre  => PK'First = 0
                 and then CT'First = 0
                 and then PK'Length = ML_KEM.Indcpa_PK_Bytes
                 and then CT'Length = ML_KEM.CT_Bytes;

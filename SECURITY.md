@@ -87,16 +87,17 @@ key may be checked once with `Valid_Decaps_Key`. The checked routines
 accept zero-based Ada buffers. Seeded key generation and encapsulation
 require fresh random input from the caller's cryptographic random generator.
 
-#### Open matrix-sampling conformance issue
+#### Bounded matrix sampling
 
-`IndCPA.GenMatrix` limits each entry to 256 SHAKE128 blocks. Each block
-contains 56 three-byte draws (112 candidate coefficients). On budget
-exhaustion the current implementation permits a zero-filled suffix to
-reach the caller. FIPS 203 Appendix B requires destruction of intermediate
-results and a consistent failure outcome for a bounded sampler. This
-exceptionally unlikely path remains a conformance issue. A correction must
-propagate failure through key generation, encapsulation and re-encryption
-during decapsulation while respecting the caller's real-time budget.
+Each matrix entry has a limit of 256 SHAKE128 blocks, or 14,336 three-byte
+draws. An entry filled on the last block is valid. Exhaustion clears the partial
+row, partial product, XOF buffers and live operation temporaries, then propagates
+`ML_KEM.Sampling_Error` with a fixed message from the raw and checked APIs.
+Callers discard all outputs on exceptional return. This condition depends on
+the public matrix seed. Ciphertext mismatch uses normal implicit rejection.
+The isolated test sampler exercises both sides of the final-block boundary.
+
+[FIPS 203 Appendix B](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf#page=55)
 
 ### Runtime hardening
 
@@ -113,20 +114,21 @@ with assertions enabled. Use the checked KEM routines at trust boundaries.
 
 ### Stack budget
 
-Each `.su` entry is the frame for one function. The following lower
-bounds add the two simultaneously live frames for `KEM.Decapsulate`
-and `IndCPA.Encrypt` during re-encryption. They come from an AArch64
-Linux build with GNAT 15.2.0 and the library's default switches.
+The release build generates the matrix one row at a time, packs the
+ciphertext directly and uses views into the decapsulation key. Compiler
+frame sizes from GNAT 15.2.0 on Linux AArch64 are shown in bytes.
 
-| Parameter set | Decapsulate frame | Encrypt frame | Two frames combined |
-|---|---:|---:|---:|
-| ML-KEM-512 | 2,896 B | 9,264 B | 12,160 B |
-| ML-KEM-768 | 3,984 B | 14,128 B | 18,112 B |
-| ML-KEM-1024 | 5,232 B | 20,272 B | 25,504 B |
+| Set | Decapsulate | Encrypt | Matrix_Product | Sample_Entry | Four live frames |
+|---|---:|---:|---:|---:|---:|
+| 512 | 1,296 | 6,128 | 1,120 | 448 | 8,992 |
+| 768 | 1,616 | 8,128 | 1,632 | 448 | 11,824 |
+| 1024 | 2,096 | 10,176 | 2,144 | 448 | 14,864 |
 
-Callees, runtime and secondary stack use, task frames and interrupt
-headroom need their own allowance. Establish the full call-chain peak
-for the final binary on the device before assigning its task-stack size.
+These sums are lower bounds on the sampled call chain. The reference
+probe also measures actual native thread-stack use, including deeper
+calls and pthread startup. Device stack limits depend on the linked
+runtime, caller storage, interrupts, task configuration and the separate
+GNAT secondary stack. [Reference measurements](docs/FIPS203-review.md)
 
 ## Known limitations
 
@@ -134,10 +136,11 @@ for the final binary on the device before assigning its task-stack size.
   (TLS 1.3 hybrid, CSfC) typically combine ML-KEM with a classical KEM
   via concatenation; that combination is the protocol's responsibility,
   not this library's.
-- **Assurance of secret erasure.** The KEM clears the rejection sponge,
-  comparison buffer and match flag. The pinned SHA3 one-shot functions
-  and Keccak round scratch have additional secret-bearing temporaries.
-  Source-level wipes alone do not establish erasure on the target binary.
+- **Secret erasure.** The KEM clears the re-encryption result, comparison
+  flag, secret polynomial accumulation and packing scratch. The reviewed
+  SHA3 dependency clears one-shot sponge and Keccak scratch storage.
+  Physical erasure of compiler copies, registers and spills requires
+  analysis of the deployed binary.
 - **Validation coverage.** CI compares all three builds to the pinned NIST
   ACVP sample projections. Accredited module validation is a separate process.
 - **No `pragma Inspection_Point` barriers.** See constant-time note above.

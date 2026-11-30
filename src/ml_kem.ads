@@ -1,5 +1,6 @@
 with Interfaces;
 with Ml_Kem_Config;
+with SHA3;
 
 package ML_KEM is
 
@@ -21,13 +22,17 @@ package ML_KEM is
    subtype U32 is Interfaces.Unsigned_32;
    subtype U64 is Interfaces.Unsigned_64;
 
+   --  FIPS 203 Appendix B. Discard operation outputs on this exception.
+   Sampling_Error : exception;
+
    Q : constant := 3329;
    N : constant := 256;
 
    Sym_Bytes : constant := 32;
 
    type Polynomial is array (0 .. N - 1) of I16;
-   type Byte_Array is array (Natural range <>) of U8;
+   --  A common array ancestor permits view conversions at the SHA3 boundary.
+   type Byte_Array is new SHA3.Byte_Array;
 
    subtype Byte_Array_32  is Byte_Array (0 .. 31);
    subtype Byte_Array_64  is Byte_Array (0 .. 63);

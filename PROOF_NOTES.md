@@ -282,10 +282,11 @@ What is *not* proved (and would require substantially more work):
   shape, but compiler optimisations could reorder them. Adding
   `pragma Inspection_Point` on secret-dependent values would be
   conservative.
-* **Bounded matrix sampling.** `GenMatrix` allows 256 SHAKE128 blocks
-  for each matrix entry. The range proof also admits a zero-filled suffix
-  if the budget is exhausted. The required Appendix B failure handling
-  remains open. See [SECURITY.md](SECURITY.md).
+* **Bounded matrix sampling.** `Sample_Entry` admits an entry only after
+  all 256 coefficients have been filled. `Matrix_Product` clears a partial
+  result on failure. The functional tests replace the sampler in an isolated
+  build to exercise both outcomes on the last permitted block.
+  See [SECURITY.md](SECURITY.md).
 
 ## References
 

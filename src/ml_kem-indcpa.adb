@@ -1,4 +1,4 @@
-with SHA3;
+with SHA3.Wipe;
 with ML_KEM.Poly;
 with ML_KEM.PolyVec;
 with ML_KEM.NTT;
@@ -11,62 +11,79 @@ with ML_KEM.Wipe;
 package body ML_KEM.IndCPA is
    pragma SPARK_Mode (On);
 
-   procedure GenMatrix
-     (A          : out Poly_Matrix;
-      Seed       : Byte_Array_32;
-      Transposed : Boolean)
-     with Post => (for all I in 0 .. ML_KEM_K - 1 =>
-                     (for all J in 0 .. ML_KEM_K - 1 =>
-                        (for all K in 0 .. N - 1 =>
-                           A (I) (J) (K) in 0 .. Q - 1)))
+   Sampling_Error_Message : constant String := "ML-KEM matrix sampling limit exhausted";
+
+   procedure Sample_Entry
+     (P : out Polynomial; Seed : Byte_Array_32; X, Y : U8; Complete : out Boolean)
+     with Post => (for all I in P'Range => P (I) in 0 .. Q - 1)
    is
       State : SHA3.Sponge_State;
-      Buf   : Byte_Array (0 .. Symmetric.XOF_Rate - 1) := [others => 0];
-      Idx   : Natural;
+      Buf   : Byte_Array (0 .. Symmetric.XOF_Rate - 1);
+      Idx   : Natural := 0;
    begin
-      A := [others => [others => [others => 0]]];
-      for I in 0 .. ML_KEM_K - 1 loop
-         pragma Loop_Invariant
-           (for all II in 0 .. I - 1 =>
-              (for all JJ in 0 .. ML_KEM_K - 1 =>
-                 (for all K in 0 .. N - 1 =>
-                    A (II) (JJ) (K) in 0 .. Q - 1)));
-         for J in 0 .. ML_KEM_K - 1 loop
-            pragma Loop_Invariant
-              (for all II in 0 .. I - 1 =>
-                 (for all JJ in 0 .. ML_KEM_K - 1 =>
-                    (for all K in 0 .. N - 1 =>
-                       A (II) (JJ) (K) in 0 .. Q - 1)));
-            pragma Loop_Invariant
-              (for all JJ in 0 .. J - 1 =>
-                 (for all K in 0 .. N - 1 =>
-                    A (I) (JJ) (K) in 0 .. Q - 1));
-            if Transposed then
-               Symmetric.XOF_Absorb (State, Seed, U8 (I), U8 (J));
-            else
-               Symmetric.XOF_Absorb (State, Seed, U8 (J), U8 (I));
-            end if;
-            A (I) (J) := [others => 0];
-            Idx := 0;
-            --  Each SHAKE128 block supplies 56 draws of two candidates.
-            --  See SECURITY.md for the open Appendix B exhaustion issue.
-            for Block in 1 .. 256 loop
-               pragma Loop_Invariant (Idx <= N);
-               pragma Loop_Invariant (State.Byte_Pos < State.Rate);
-               pragma Loop_Invariant (State.Rate < SHA3.State_Bytes);
-               pragma Loop_Invariant
-                 (for all K in 0 .. Idx - 1 => A (I) (J) (K) in 0 .. Q - 1);
-               pragma Loop_Invariant
-                 (for all K in Idx .. N - 1 => A (I) (J) (K) = 0);
-               exit when Idx >= N;
-               Symmetric.XOF_Squeeze (State, Buf);
-               Sampling.RejUniform (Buf, Buf'Length, A (I) (J), Idx);
-            end loop;
-            --  The range invariant also holds for a zero-filled suffix.
-            --  There is currently no fail-closed path if Idx < N here.
-         end loop;
+      P := [others => 0];
+      Symmetric.XOF_Absorb (State, Seed, X, Y);
+      --  56 three-byte draws per block, 14,336 draws per entry.
+      for Block in 1 .. 256 loop
+         pragma Loop_Invariant (Idx <= N);
+         pragma Loop_Invariant (State.Byte_Pos < State.Rate);
+         pragma Loop_Invariant (State.Rate < SHA3.State_Bytes);
+         pragma Loop_Invariant (for all K in 0 .. Idx - 1 => P (K) in 0 .. Q - 1);
+         pragma Loop_Invariant (for all K in Idx .. N - 1 => P (K) = 0);
+         Symmetric.XOF_Squeeze (State, Buf);
+         Sampling.RejUniform (Buf, Buf'Length, P, Idx);
+         exit when Idx = N;
       end loop;
-   end GenMatrix;
+      Complete := Idx = N;
+      if not Complete then
+         SHA3.Wipe.Wipe_Sponge_State (State);
+         Wipe.Wipe_Byte_Array (Buf);
+         Wipe.Wipe_Polynomial (P);
+      end if;
+   end Sample_Entry;
+
+   --  Generate and consume one row at a time. Only the public seed and
+   --  indices determine how many SHAKE128 blocks each entry consumes.
+   procedure Matrix_Product
+     (Product    : out Poly_Vector;
+      Seed       : Byte_Array_32;
+      Transposed : Boolean;
+      Vector     : Poly_Vector;
+      Complete   : out Boolean)
+     with Pre => (for all I in Vector'Range =>
+                    (for all J in 0 .. N - 1 => Vector (I) (J) in -Q_Half .. Q_Half)),
+          Post => (for all I in Product'Range =>
+                    (for all J in 0 .. N - 1 => Product (I) (J) in -Q_Half .. Q_Half))
+                  and then (if not Complete then
+                    (for all I in Product'Range => (for all J in 0 .. N - 1 => Product (I) (J) = 0)))
+   is
+      Row : Poly_Vector;
+   begin
+      Product := [others => [others => 0]];
+      for I in Product'Range loop
+         pragma Loop_Invariant
+           (for all K in 0 .. I - 1 =>
+              (for all J in 0 .. N - 1 => Product (K) (J) in -Q_Half .. Q_Half));
+         Row := [others => [others => 0]];
+         for J in Row'Range loop
+            pragma Loop_Invariant
+              (for all K in 0 .. J - 1 =>
+                 (for all L in 0 .. N - 1 => Row (K) (L) in 0 .. Q - 1));
+            if Transposed then
+               Sample_Entry (Row (J), Seed, U8 (I), U8 (J), Complete);
+            else
+               Sample_Entry (Row (J), Seed, U8 (J), U8 (I), Complete);
+            end if;
+            if not Complete then
+               Wipe.Wipe_Poly_Vector (Row);
+               Wipe.Wipe_Poly_Vector (Product);
+               return;
+            end if;
+         end loop;
+         PolyVec.PolyVec_Basemul_Acc (Product (I), Row, Vector);
+      end loop;
+      Complete := True;
+   end Matrix_Product;
 
     procedure Pack_PK
       (PK   : out Byte_Array;
@@ -103,7 +120,7 @@ package body ML_KEM.IndCPA is
                    and then PK'Length = Indcpa_PK_Bytes,
            Post => (for all I in 0 .. ML_KEM_K - 1 =>
                       (for all J in 0 .. N - 1 =>
-                         TP (I) (J) in 0 .. 4095))
+                         TP (I) (J) in 0 .. Q - 1))
     is
        Off : Natural := PK'First;
     begin
@@ -115,8 +132,8 @@ package body ML_KEM.IndCPA is
             (Off + Poly_Bytes_12 - 1 <= PK'Last);
           pragma Loop_Invariant
             (for all K in 0 .. I - 1 =>
-               (for all J in 0 .. N - 1 => TP (K) (J) in 0 .. 4095));
-          Serialize.ByteDecode12
+               (for all J in 0 .. N - 1 => TP (K) (J) in 0 .. Q - 1));
+          Serialize.ByteDecode12_Mod_Q
             (Byte_Array_384 (PK (Off .. Off + Poly_Bytes_12 - 1)),
              TP (I));
           Off := Off + Poly_Bytes_12;
@@ -152,7 +169,7 @@ package body ML_KEM.IndCPA is
                    and then SK'Length = Indcpa_SK_Bytes,
            Post => (for all I in 0 .. ML_KEM_K - 1 =>
                       (for all J in 0 .. N - 1 =>
-                         SP (I) (J) in 0 .. 4095))
+                         SP (I) (J) in 0 .. Q - 1))
     is
        Off : Natural := SK'First;
     begin
@@ -164,8 +181,8 @@ package body ML_KEM.IndCPA is
             (Off + Poly_Bytes_12 - 1 <= SK'Last);
           pragma Loop_Invariant
             (for all K in 0 .. I - 1 =>
-               (for all J in 0 .. N - 1 => SP (K) (J) in 0 .. 4095));
-          Serialize.ByteDecode12
+               (for all J in 0 .. N - 1 => SP (K) (J) in 0 .. Q - 1));
+          Serialize.ByteDecode12_Mod_Q
             (Byte_Array_384 (SK (Off .. Off + Poly_Bytes_12 - 1)),
              SP (I));
           Off := Off + Poly_Bytes_12;
@@ -182,7 +199,7 @@ package body ML_KEM.IndCPA is
       Public_Seed : Byte_Array_32;
       Noise_Seed  : Byte_Array_32;
       Nonce       : U8;
-      Matrix      : Poly_Matrix;
+      Complete    : Boolean;
       SPV, EP     : Poly_Vector;
       TP          : Poly_Vector;
       --  Sized for the active parameter set: 128 bytes for Eta1 = 2,
@@ -197,7 +214,6 @@ package body ML_KEM.IndCPA is
       Public_Seed := Byte_Array_32 (Hash_Out (0 .. 31));
       Noise_Seed  := Byte_Array_32 (Hash_Out (32 .. 63));
       Nonce := 0;
-      GenMatrix (Matrix, Public_Seed, False);
       SPV := [others => [others => 0]];
       EP := [others => [others => 0]];
 
@@ -229,34 +245,22 @@ package body ML_KEM.IndCPA is
       PolyVec.PolyVec_NTT (SPV);
       PolyVec.PolyVec_NTT (EP);
 
-      TP := [others => [others => 0]];
-      for I in 0 .. ML_KEM_K - 1 loop
-         pragma Loop_Invariant
-           (for all K in 0 .. I - 1 =>
-              (for all J in 0 .. N - 1 => TP (K) (J) in -Q .. Q));
-         pragma Loop_Invariant
-           (for all K in 0 .. ML_KEM_K - 1 =>
-              (for all J in 0 .. N - 1 => SPV (K) (J) in -Q_Half .. Q_Half));
-         pragma Loop_Invariant
-           (for all K in 0 .. ML_KEM_K - 1 =>
-              (for all J in 0 .. N - 1 => EP (K) (J) in -Q_Half .. Q_Half));
-         pragma Loop_Invariant
-           (for all K in I .. ML_KEM_K - 1 =>
-              (for all J in 0 .. N - 1 => TP (K) (J) = 0));
-         PolyVec.PolyVec_Basemul_Acc (TP (I), Matrix (I), SPV);
-         --  After Basemul_Acc: TP(I) in -Q_Half..Q_Half.
-         Poly.Poly_ToMont (TP (I));
-         --  After ToMont: TP(I) in -Q..Q (FqMul postcondition).
-      end loop;
-
-      --  TP + EP fits in I16: |TP(I)(J)| <= Q, |EP(I)(J)| <= Q_Half,
-      --  sum <= Q + Q_Half ~= 4994 < 32767.
-      PolyVec.PolyVec_Add (TP, EP);
-      PolyVec.PolyVec_Reduce (TP);
-      PolyVec.PolyVec_Freeze (TP);
-      Pack_PK (PK, TP, Public_Seed);
-      PolyVec.PolyVec_Freeze (SPV);
-      Pack_SK (SK, SPV);
+      Matrix_Product (TP, Public_Seed, False, SPV, Complete);
+      if Complete then
+         for I in TP'Range loop
+            pragma Loop_Invariant
+              (for all P of TP => (for all X of P => X in -Q .. Q));
+            Poly.Poly_ToMont (TP (I));
+         end loop;
+         PolyVec.PolyVec_Add (TP, EP);
+         PolyVec.PolyVec_Reduce (TP);
+         PolyVec.PolyVec_Freeze (TP);
+         Pack_PK (PK, TP, Public_Seed);
+         PolyVec.PolyVec_Freeze (SPV);
+         Pack_SK (SK, SPV);
+      else
+         Wipe.Wipe_Byte_Array (Public_Seed);
+      end if;
       --  Zeroise locals that hold or derive from the secret seed.
       --  Coin (in Seed_Buf), Hash_Out (contains Noise_Seed), Noise_Seed,
       --  PRF_Buf, SPV (the secret key polys) and EP (error vector) all
@@ -271,6 +275,9 @@ package body ML_KEM.IndCPA is
       Wipe.Wipe_Poly_Vector (EP);
       pragma Warnings (On, """*"" is set by ""*"" but not used after the call");
       pragma Warnings (On, "statement has no effect");
+      if not Complete then
+         raise Sampling_Error with Sampling_Error_Message;
+      end if;
    end KeyGen;
 
    procedure Encrypt
@@ -280,7 +287,7 @@ package body ML_KEM.IndCPA is
       Coin : Byte_Array_32)
    is
       Public_Seed : Byte_Array_32;
-      Matrix      : Poly_Matrix;
+      Complete    : Boolean;
       SPV, EP     : Poly_Vector;
       UP          : Poly_Vector;
       V, K, E2    : Polynomial;
@@ -291,10 +298,7 @@ package body ML_KEM.IndCPA is
    begin
       CT := [others => 0];
       Unpack_PK (PK, TP, Public_Seed);
-      --  TP coefficients in [0, 4095] (ByteDecode12 post). They're
-      --  bounded by 4095 < 2*Q which satisfies BaseMul_Input_Bound.
 
-      GenMatrix (Matrix, Public_Seed, True);
       Nonce := 0;
       SPV := [others => [others => 0]];
       EP := [others => [others => 0]];
@@ -329,112 +333,70 @@ package body ML_KEM.IndCPA is
       PolyVec.PolyVec_NTT (SPV);
       --  SPV now in -Q_Half..Q_Half (Barrett-reduced).
 
-      UP := [others => [others => 0]];
-      for I in 0 .. ML_KEM_K - 1 loop
-         pragma Loop_Invariant
-           (for all K in 0 .. I - 1 =>
-              (for all J in 0 .. N - 1 => UP (K) (J) in -Q_Half .. Q_Half));
-         pragma Loop_Invariant
-           (for all K in 0 .. ML_KEM_K - 1 =>
-              (for all J in 0 .. N - 1 => SPV (K) (J) in -Q_Half .. Q_Half));
-         pragma Loop_Invariant
-           (for all K in I .. ML_KEM_K - 1 =>
-              (for all J in 0 .. N - 1 => UP (K) (J) = 0));
-         PolyVec.PolyVec_Basemul_Acc (UP (I), Matrix (I), SPV);
-         --  Basemul_Acc post: UP(I) in -Q_Half..Q_Half.
-      end loop;
+      Matrix_Product (UP, Public_Seed, True, SPV, Complete);
+      if Complete then
+         PolyVec.PolyVec_InvNTT (UP);
+         --  InvNTT post: UP(I)(J) in -Q..Q.
 
-      PolyVec.PolyVec_InvNTT (UP);
-      --  InvNTT post: UP(I)(J) in -Q..Q.
+         --  UP + EP fits in I16: |UP| <= Q, |EP| <= 2, sum <= Q+2 = 3331.
+         PolyVec.PolyVec_Add (UP, EP);
+         PolyVec.PolyVec_Reduce (UP);
 
-      --  UP + EP fits in I16: |UP| <= Q, |EP| <= 2, sum <= Q+2 = 3331.
-      PolyVec.PolyVec_Add (UP, EP);
-      PolyVec.PolyVec_Reduce (UP);
+         V := [others => 0];
+         PolyVec.PolyVec_Basemul_Acc (V, TP, SPV);
+         --  V in -Q_Half..Q_Half (Basemul_Acc post).
 
-      V := [others => 0];
-      PolyVec.PolyVec_Basemul_Acc (V, TP, SPV);
-      --  V in -Q_Half..Q_Half (Basemul_Acc post).
+         NTT.InvNTT (V);
+         --  V in -Q..Q (InvNTT post).
 
-      NTT.InvNTT (V);
-      --  V in -Q..Q (InvNTT post).
+         --  V + E2 fits in I16: |V| <= Q, |E2| <= 2, sum <= Q+2.
+         Poly.Poly_Add (V, E2);
+         Poly.Poly_FromMsg (Msg, K);
+         --  K(I) = 0 or Half_Q = 1665.
 
-      --  V + E2 fits in I16: |V| <= Q, |E2| <= 2, sum <= Q+2.
-      Poly.Poly_Add (V, E2);
-      Poly.Poly_FromMsg (Msg, K);
-      --  K(I) = 0 or Half_Q = 1665.
-
-      --  V + K fits in I16: |V_after_add_E2| <= Q+2, |K| <= 1665,
-      --  sum <= Q+2+1665 = 4996 < 32767.
-      Poly.Poly_Add (V, K);
-      Poly.Poly_Reduce (V);
-      declare
-          CT_U : Byte_Array (0 .. Poly_Bytes_Du * ML_KEM_K - 1) :=
-            [others => 0];
-          CT_V : Byte_Array (0 .. Poly_Bytes_Dv - 1) := [others => 0];
-          Off  : Natural := 0;
-       begin
-          for I in 0 .. ML_KEM_K - 1 loop
-             pragma Loop_Invariant
-               (Off = I * Poly_Bytes_Du);
-             Poly.Poly_Reduce (UP (I));
-             Poly.Poly_Freeze (UP (I));
-             --  Static dispatch on Du.  GNAT folds the constant at
-             --  compile time and the dead branch is elided.  Two
-             --  concrete fixed-size locals are required because
-             --  Compress_Du / Compress_11 take their result as a
-             --  fixed-size formal (Byte_Array_320 / Byte_Array_352).
-             if ML_KEM_Du = 10 then
-                declare
-                   Tmp : Byte_Array_320;
-                begin
-                   Poly.Compress_Du (UP (I), Tmp);
-                   CT_U (Off .. Off + Poly_Bytes_Du - 1) := Tmp;
-                end;
-             else  --  Du = 11 (ML-KEM-1024)
-                declare
-                   Tmp : Byte_Array_352;
-                begin
-                   Poly.Compress_11 (UP (I), Tmp);
-                   CT_U (Off .. Off + Poly_Bytes_Du - 1) := Tmp;
-                end;
-             end if;
-             Off := Off + Poly_Bytes_Du;
-          end loop;
-          Poly.Poly_Freeze (V);
-          if ML_KEM_Dv = 4 then
-             declare
-                Tmp : Byte_Array_128;
-             begin
-                Poly.Compress_Dv (V, Tmp);
-                CT_V := Tmp;
-             end;
-          else  --  Dv = 5 (ML-KEM-1024)
-             declare
-                Tmp : Byte_Array_160;
-             begin
-                Poly.Compress_5 (V, Tmp);
-                CT_V := Tmp;
-             end;
-          end if;
-          CT (CT'First .. CT'First + Poly_Bytes_Du * ML_KEM_K - 1) := CT_U;
-          CT (CT'First + Poly_Bytes_Du * ML_KEM_K .. CT'Last) := CT_V;
-       end;
-       --  Zeroise locals that derive from the encryption coins or the
-       --  message. SPV/EP/E2 are sampled from Coin via PRF; UP/V/K are
-       --  the unpacked plaintext path. TP and Matrix are public (PK
-       --  decode and public-seed derivation respectively).
-       pragma Warnings (Off, """*"" is set by ""*"" but not used after the call");
-       pragma Warnings (Off, "statement has no effect");
-       Wipe.Wipe_Poly_Vector (SPV);
-       Wipe.Wipe_Poly_Vector (EP);
-       Wipe.Wipe_Poly_Vector (UP);
-       Wipe.Wipe_Polynomial (V);
-       Wipe.Wipe_Polynomial (K);
-       Wipe.Wipe_Polynomial (E2);
-       Wipe.Wipe_Byte_Array (Buf_Eta1);
-       Wipe.Wipe_Byte_Array (Buf_Eta2);
-       pragma Warnings (On, """*"" is set by ""*"" but not used after the call");
-       pragma Warnings (On, "statement has no effect");
+         --  V + K fits in I16: |V_after_add_E2| <= Q+2, |K| <= 1665,
+         --  sum <= Q+2+1665 = 4996 < 32767.
+         Poly.Poly_Add (V, K);
+         Poly.Poly_Reduce (V);
+         for I in UP'Range loop
+            declare
+               First : constant Natural := I * Poly_Bytes_Du;
+               Last  : constant Natural := First + Poly_Bytes_Du - 1;
+            begin
+               Poly.Poly_Reduce (UP (I));
+               Poly.Poly_Freeze (UP (I));
+               if ML_KEM_Du = 10 then
+                  Poly.Compress_Du (UP (I), Byte_Array_320 (CT (First .. Last)));
+               else
+                  Poly.Compress_11 (UP (I), Byte_Array_352 (CT (First .. Last)));
+               end if;
+            end;
+         end loop;
+         Poly.Poly_Freeze (V);
+         if ML_KEM_Dv = 4 then
+            Poly.Compress_Dv (V, Byte_Array_128 (CT (Poly_Bytes_Du * ML_KEM_K .. CT'Last)));
+         else
+            Poly.Compress_5 (V, Byte_Array_160 (CT (Poly_Bytes_Du * ML_KEM_K .. CT'Last)));
+         end if;
+         Wipe.Wipe_Polynomial (V);
+         Wipe.Wipe_Polynomial (K);
+      else
+         Wipe.Wipe_Poly_Vector (TP);
+         Wipe.Wipe_Byte_Array (Public_Seed);
+      end if;
+      pragma Warnings (Off, """*"" is set by ""*"" but not used after the call");
+      pragma Warnings (Off, "statement has no effect");
+      Wipe.Wipe_Poly_Vector (SPV);
+      Wipe.Wipe_Poly_Vector (EP);
+      Wipe.Wipe_Poly_Vector (UP);
+      Wipe.Wipe_Polynomial (E2);
+      Wipe.Wipe_Byte_Array (Buf_Eta1);
+      Wipe.Wipe_Byte_Array (Buf_Eta2);
+      pragma Warnings (On, """*"" is set by ""*"" but not used after the call");
+      pragma Warnings (On, "statement has no effect");
+      if not Complete then
+         raise Sampling_Error with Sampling_Error_Message;
+      end if;
     end Encrypt;
 
     procedure Decrypt
@@ -451,7 +413,7 @@ package body ML_KEM.IndCPA is
     begin
        Msg := [others => 0];
        Unpack_SK (SK, SP);
-       --  SP coefficients in [0, 4095] (ByteDecode12 post).
+       --  Algorithm 6 returns canonical residues.
 
        UP := [others => [others => 0]];
        for I in 0 .. ML_KEM_K - 1 loop
@@ -507,7 +469,6 @@ package body ML_KEM.IndCPA is
 
        PolyVec.PolyVec_Basemul_Acc (VP, SP, UP);
        --  VP in -Q_Half..Q_Half (Basemul_Acc post).
-       --  Note: SP coefficients up to 4095, within BaseMul_Input_Bound = 2Q.
 
        NTT.InvNTT (VP);
        --  VP in -Q..Q (InvNTT post).

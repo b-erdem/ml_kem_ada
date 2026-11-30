@@ -1,6 +1,6 @@
 # ml_kem_ada
 
-[![CI](https://github.com/b-erdem/ml_kem_ada/actions/workflows/ci.yml/badge.svg)](https://github.com/b-erdem/ml_kem_ada/actions/workflows/ci.yml) [![License: GPL-3.0-only / commercial](https://img.shields.io/badge/license-GPL--3.0--only%20%7C%20commercial-blue.svg)](COMMERCIAL-LICENSE.md) [![SPARK: 2210/2210 proved](https://img.shields.io/badge/SPARK%20proof-2210%2F2210%20VCs%2C%200%20assume-brightgreen.svg)](SECURITY.md)
+[![CI](https://github.com/b-erdem/ml_kem_ada/actions/workflows/ci.yml/badge.svg)](https://github.com/b-erdem/ml_kem_ada/actions/workflows/ci.yml) [![License: GPL-3.0-only / commercial](https://img.shields.io/badge/license-GPL--3.0--only%20%7C%20commercial-blue.svg)](COMMERCIAL-LICENSE.md) [![SPARK: 2103/2103 proved](https://img.shields.io/badge/SPARK%20proof-2103%2F2103%20VCs%2C%200%20assume-brightgreen.svg)](SECURITY.md)
 
 A ML-KEM ([FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf))
 implementation for Ada 2022, formally verified with
@@ -15,7 +15,7 @@ and verification scope.
 
 ## Key properties
 
-- **ML-KEM-768 proof evidence** — 2210 checks at level 2, 0 unproved, 0 `pragma Assume`
+- **ML-KEM-768 proof evidence** — 2103 checks at level 2, 0 unproved, 0 `pragma Assume`
 - **All three FIPS 203 parameter sets** (selected at build time via the
   `parameter_set` Alire crate configuration variable; default ML-KEM-768):
   - **ML-KEM-512** — NIST Category I
@@ -30,10 +30,10 @@ and verification scope.
 
 | Property | Status |
 |---|---|
-| Type safety (overflow, range, bounds) | ✅ Proved (SPARK level 2, 2210/2210 VCs) |
+| Type safety (overflow, range, bounds) | ✅ Proved (SPARK level 2, 2103/2103 VCs) |
 | Termination | See the termination obligations and stated contracts in the proof evidence. |
-| Functional correctness vs FIPS 203 | NIST sample projections pass for all three sets. Bounded-sampler exhaustion remains open. |
-| Constant-time execution | Target-specific review required. Historical measurements predate these corrections. |
+| Functional correctness vs FIPS 203 | NIST sample projections pass for all three sets. The bounded sampler reports exhaustion through a uniform exception. |
+| Constant-time execution | AArch64 reference measurements are in the review. Deployment targets require separate evaluation. |
 | FIPS 203 §§7.2–7.3 input checks | `Encapsulate_Checked` and `Decapsulate_Checked` |
 | All FIPS 203 parameter sets | ✅ ML-KEM-512 / 768 / 1024 |
 | FIPS 140-3 validated | ❌ Not validated |
@@ -43,7 +43,7 @@ and verification scope.
 ```toml
 [[depends-on]]
 ml_kem = "~1.0"
-sha3       = "~1.0"
+sha3       = "~1.0.1"
 
 [[pins]]
 ml_kem = { url = "https://github.com/b-erdem/ml_kem_ada" }
@@ -86,6 +86,11 @@ begin
 end Demo;
 ```
 
+A sampling-limit failure propagates as `ML_KEM.Sampling_Error` from key
+generation, encapsulation or decapsulation. Discard every output of that
+call. A correctly sized modified ciphertext under a checked key uses normal
+implicit rejection and returns a shared secret.
+
 ## Building & testing
 
 ```bash
@@ -102,7 +107,7 @@ alr exec -- gnatprove -P ../ml_kem_ada.gpr -j2 --level=2 \
   --prover=z3,cvc5,altergo --timeout=50 --checks-as-errors=on
 ```
 
-The default ML-KEM-768 build discharged 2210 checks at level 2. The
+The default ML-KEM-768 build discharged 2103 checks at level 2. The
 per-parameter evidence is recorded in [the review](docs/FIPS203-review.md).
 
 ## Proof techniques

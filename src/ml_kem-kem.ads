@@ -7,11 +7,15 @@ package ML_KEM.KEM is
 
    use type Interfaces.Unsigned_8;
 
+   --  All five operations propagate ML_KEM.Sampling_Error on the public
+   --  matrix sampling limit. Discard any outputs on exceptional return.
+   --  An invalid ciphertext under a checked key still uses implicit rejection.
    procedure KeyGen
      (PK   : out Byte_Array;
       SK   : out Byte_Array;
       Seed : Byte_Array_64)
      with
+       Exceptional_Cases => (Sampling_Error => True),
        Pre  => PK'First = 0 and then SK'First = 0
                and then PK'Length = PK_Bytes
                and then SK'Length = SK_Bytes;
@@ -38,6 +42,7 @@ package ML_KEM.KEM is
       PK : Byte_Array;
       M  : Byte_Array_32)
      with
+       Exceptional_Cases => (Sampling_Error => True),
        Pre  => PK'First = 0 and then CT'First = 0
                and then PK'Length = PK_Bytes
                and then CT'Length = CT_Bytes;
@@ -61,6 +66,7 @@ package ML_KEM.KEM is
       PK : Byte_Array;
       M  : Byte_Array_32)
      with
+       Exceptional_Cases => (Sampling_Error => True),
        Pre  => PK'First = 0 and then CT'First = 0
                and then CT'Length = CT_Bytes;
 
@@ -76,15 +82,17 @@ package ML_KEM.KEM is
       CT : Byte_Array;
       SK : Byte_Array)
      with
+       Exceptional_Cases => (Sampling_Error => True),
        Pre  => SK'First = 0 and then CT'First = 0
                and then SK'Length = SK_Bytes
                and then CT'Length = CT_Bytes;
 
    --  Ok reports only input length and key integrity. Every correctly
-   --  sized ciphertext with a checked key returns Ok = True, including
+   --  sized ciphertext with a checked key returns Ok = True on normal return, including
    --  implicit rejection. Invalid inputs return a zeroed SS and Ok = False.
    procedure Decapsulate_Checked
      (SS : out Byte_Array_32; Ok : out Boolean; CT, SK : Byte_Array)
-     with Pre => SK'First = 0 and then CT'First = 0;
+     with Exceptional_Cases => (Sampling_Error => True),
+       Pre => SK'First = 0 and then CT'First = 0;
 
 end ML_KEM.KEM;

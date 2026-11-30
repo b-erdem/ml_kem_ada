@@ -16,4 +16,4 @@ gnatprove = "^15.1.0"
 
 [[pins]]
 ml_kem = { path = ".." }
-sha3 = { url = "https://github.com/b-erdem/sha3_ada.git", commit = "dd0b8954860bf488a196f6e2ddc374a3ba9cf6dd" }
+sha3 = { url = "https://github.com/b-erdem/sha3_ada.git", commit = "f81c47ce051793e768dd9992b861d13094bd718e" }

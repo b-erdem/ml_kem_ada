@@ -1,3 +1,4 @@
+with ML_KEM.Wipe;
 with ML_KEM.NTT;
 with ML_KEM.Poly;
 
@@ -73,6 +74,7 @@ package body ML_KEM.PolyVec is
       --  After loop: |R(I)| <= ML_KEM_K * 2Q = 6Q (for K=3).
       Poly.Poly_Reduce (R);
       --  After Barrett reduce: R(I) in -Q_Half..Q_Half, satisfies post.
+      Wipe.Wipe_Polynomial (T);
    end PolyVec_Basemul_Acc;
 
    procedure PolyVec_Reduce (R : in out ML_KEM.Poly_Vector) is
