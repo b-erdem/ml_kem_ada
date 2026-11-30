@@ -27,6 +27,8 @@ package ML_KEM.Serialize is
             and then R (3 * I + 2) =
               U8 (Interfaces.Shift_Right (U16 (A (2 * I + 1)), 4)));
 
+   --  Raw 12-bit unpacking. Noncanonical words may exceed Q - 1.
+   --  Validate received encapsulation keys at the KEM boundary.
    procedure ByteDecode12 (A : Byte_Array_384; R : out Polynomial)
      with Post =>
        (for all I in 0 .. N - 1 => R (I) in 0 .. 4095)

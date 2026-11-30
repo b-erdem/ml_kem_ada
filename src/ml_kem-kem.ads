@@ -29,7 +29,8 @@ package ML_KEM.KEM is
    --  does not leak position information about a malformed PK to a
    --  timing observer.
    function Valid_Encaps_Key (PK : Byte_Array) return Boolean
-     with Pre => PK'First = 0;
+     with Pre => PK'First = 0,
+          Post => (if Valid_Encaps_Key'Result then PK'Length = PK_Bytes);
 
    procedure Encapsulate
      (CT : out Byte_Array;
@@ -61,9 +62,15 @@ package ML_KEM.KEM is
       M  : Byte_Array_32)
      with
        Pre  => PK'First = 0 and then CT'First = 0
-               and then PK'Length = PK_Bytes
                and then CT'Length = CT_Bytes;
 
+   --  Imported keys must pass the section 7.3 length and hash checks
+   --  before use. A caller may cache this check for an immutable key.
+   function Valid_Decaps_Key (SK : Byte_Array) return Boolean
+     with Pre => SK'First = 0,
+          Post => (if Valid_Decaps_Key'Result then SK'Length = SK_Bytes);
+
+   --  Internal decapsulation for a previously checked key and sized CT.
    procedure Decapsulate
      (SS : out Byte_Array_32;
       CT : Byte_Array;
@@ -72,5 +79,12 @@ package ML_KEM.KEM is
        Pre  => SK'First = 0 and then CT'First = 0
                and then SK'Length = SK_Bytes
                and then CT'Length = CT_Bytes;
+
+   --  Ok reports only input length and key integrity. Every correctly
+   --  sized ciphertext with a checked key returns Ok = True, including
+   --  implicit rejection. Invalid inputs return a zeroed SS and Ok = False.
+   procedure Decapsulate_Checked
+     (SS : out Byte_Array_32; Ok : out Boolean; CT, SK : Byte_Array)
+     with Pre => SK'First = 0 and then CT'First = 0;
 
 end ML_KEM.KEM;

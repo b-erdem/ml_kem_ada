@@ -12,7 +12,10 @@ permissions:
 
 jobs:
   build-test:
-    name: Build + test (Linux x86_64)
+    name: Build + test (ML-KEM-${{ matrix.parameter }})
+    strategy:
+      matrix:
+        parameter: [512, 768, 1024]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -22,37 +25,42 @@ jobs:
         with:
           version: '2.1.0'
 
-      - name: Build library
-        run: alr -n build
-
-      - name: Build and run tests
+      - name: Configure and test the consumer build
         working-directory: tests
+        env:
+          PARAMETER: ${{ matrix.parameter }}
+          VECTOR_ROOT: https://raw.githubusercontent.com/usnistgov/ACVP-Server/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files
         run: |
-          alr -n exec -- gprbuild -P test_ml_kem.gpr
+          printf '\n[configuration.values]\nml_kem.parameter_set = "ML_KEM_%s"\n' "$PARAMETER" >> alire.toml
+          alr -n build
           ./bin/test_ml_kem
+          for operation in keyGen encapDecap; do
+            curl --fail --silent --show-error --location --retry 3 \
+              "$VECTOR_ROOT/ML-KEM-${operation}-FIPS203/internalProjection.json" -o "$RUNNER_TEMP/$operation.json"
+          done
+          python3 acvp.py "$PARAMETER" "$RUNNER_TEMP"
 
   prove:
-    name: SPARK proof (level 2, CVC5 + Z3)
+    name: SPARK level 2 (ML-KEM-${{ matrix.parameter }})
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        parameter: [512, 768, 1024]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Alire
-        uses: alire-project/setup-alire@v4
+      - uses: alire-project/setup-alire@v4
         with:
           version: '2.1.0'
 
-      - name: Install gnatprove
+      - name: Prove the configured library
+        working-directory: tests
+        env:
+          PARAMETER: ${{ matrix.parameter }}
         run: |
-          alr -n toolchain --select gnat_native gprbuild
-          # Most crates already declare gnatprove in depends-on; only
-          # add it when absent (alr errors on duplicate dependencies).
-          grep -q '^gnatprove' alire.toml || alr -n with gnatprove^15.1.0
-
-      - name: Run gnatprove
-        run: |
+          printf '\n[configuration.values]\nml_kem.parameter_set = "ML_KEM_%s"\n' "$PARAMETER" >> alire.toml
           alr -n build
-          alr -n exec -- gnatprove -P ml_kem_ada.gpr --level=2 --report=fail
+          alr -n exec -- gnatprove -P ../ml_kem_ada.gpr -j2 --level=2 \
+            --prover=z3,cvc5,altergo --timeout=50 --report=fail --checks-as-errors=on
 
   ct-harness:
     name: Constant-time empirical (timing + cache)

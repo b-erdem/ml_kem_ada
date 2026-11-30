@@ -282,10 +282,10 @@ What is *not* proved (and would require substantially more work):
   shape, but compiler optimisations could reorder them. Adding
   `pragma Inspection_Point` on secret-dependent values would be
   conservative.
-* **The 5-block budget in `GenMatrix`** is a deviation from FIPS 203
-  Algorithm 6 (which loops indefinitely until 256 valid samples).
-  Probability of failure is statistically negligible but nonzero.
-  See the inline comment in `ml_kem-indcpa.adb`.
+* **Bounded matrix sampling.** `GenMatrix` allows 256 SHAKE128 blocks
+  for each matrix entry. The range proof also admits a zero-filled suffix
+  if the budget is exhausted. The required Appendix B failure handling
+  remains open. See [SECURITY.md](SECURITY.md).
 
 ## References
 

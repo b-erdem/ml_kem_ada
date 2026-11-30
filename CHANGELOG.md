@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Bind the implicit rejection secret to the received ciphertext through
+  FIPS 203 Algorithm 18. Clear the comparison result and re-encryption buffer.
+- Correct one-bit coefficient rounding and remove signed correction branches
+  in Barrett and Montgomery reduction.
+- Add `Valid_Decaps_Key` and `Decapsulate_Checked` for section 7.3.
+  `Encapsulate_Checked` now accepts wrong-length zero-based public keys for
+  explicit rejection with runtime contracts enabled.
+- Check all parameter sets against the pinned NIST ACVP sample projections.
+
 ## [1.0.0] - 2026-05-06
 
 First stable release. The public API contract is committed to under

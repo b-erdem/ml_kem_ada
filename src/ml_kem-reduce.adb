@@ -3,36 +3,24 @@ package body ML_KEM.Reduce is
 
    V_Barrett : constant := 20159;
 
-    function Montgomery_Reduce (A : I32) return I16 is
-       A_Low : constant U16 := U16 (A mod 2**16);
-       T_U16 : constant U16 := A_Low * Q_Inv;
-       T_S32 : constant I32 :=
-         I32 (Interfaces.Unsigned_32 (T_U16))
-         - (if T_U16 > 16#7FFF# then 2**16 else 0);
-       R     : I32;
-    begin
-       R := (A - T_S32 * Q) / 2**16;
-      if A - T_S32 * Q < 0 and then (A - T_S32 * Q) rem 2**16 /= 0 then
-          R := R - 1;
-       end if;
-       pragma Assert (R in -Q .. Q);
-       return I16 (R);
-    end Montgomery_Reduce;
+   function Montgomery_Reduce (A : I32) return I16 is
+      Low  : constant U16 := U16 (A mod 2**16) * Q_Inv;
+      T    : constant I32 := I32 (Low xor 16#8000#) - 2**15;
+   begin
+      --  Q * Q_Inv = 1 modulo 2**16, so the division is exact.
+      return I16 ((A - T * Q) / 2**16);
+   end Montgomery_Reduce;
 
-    function Barrett_Reduce (A : I16) return I16 is
-       R : I32;
-       T : I32;
-    begin
-       R := V_Barrett * I32 (A) + 2**25;
-       T := R / 2**26;
-       if R < 0 and then R rem 2**26 /= 0 then
-          T := T - 1;
-       end if;
-       pragma Assert (T in -10 .. 10);
-       T := T * Q;
-       pragma Assert (T in -10 * Q .. 10 * Q);
-       return I16 (I32 (A) - T);
-    end Barrett_Reduce;
+   function Barrett_Reduce (A : I16) return I16 is
+      Scale : constant := 2**26;
+      --  Add an integral number of scales to keep the numerator
+      --  nonnegative. Integer division then gives floor for every input.
+      Bias  : constant := 16;
+      R     : constant I32 := V_Barrett * I32 (A) + Scale / 2;
+      T     : constant I32 := (R + Bias * Scale) / Scale - Bias;
+   begin
+      return I16 (I32 (A) - T * Q);
+   end Barrett_Reduce;
 
    function FqMul (A, B : I16) return I16 is
    begin

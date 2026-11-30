@@ -402,20 +402,16 @@ package body ML_KEM.Poly is
    end Poly_FromMsg;
 
    procedure Poly_ToMsg (A : Polynomial; R : out Byte_Array_32) is
-      V : I32;
-      F : I32;
+      X   : U32;
+      Bit : U8;
    begin
       R := [others => 0];
-      for I in 0 .. 31 loop
+      for I in R'Range loop
          for J in 0 .. 7 loop
-            V := 2 * I32 (A (8 * I + J)) + 1665;
-            F := V / I32 (Q);
-            if V < 0 and then V rem I32 (Q) /= 0 then
-               F := F - 1;
-            end if;
-            if F mod 2 = 1 then
-               R (I) := R (I) or Interfaces.Shift_Left (U8 (1), J);
-            end if;
+            --  Compress_1(x) = round(2*x/q) mod 2 (FIPS 203 eq. 4.7).
+            X := U32 (Freeze (A (8 * I + J)));
+            Bit := U8 (((2 * X + Q_Half) / Q) mod 2);
+            R (I) := R (I) or Interfaces.Shift_Left (Bit, J);
          end loop;
       end loop;
    end Poly_ToMsg;

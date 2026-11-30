@@ -2,7 +2,7 @@ with "ml_kem_ada";
 
 project Test_ML_KEM is
 
-   for Main use ("test_ml_kem.adb");
+   for Main use ("test_ml_kem.adb", "test_acvp.adb");
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
    for Source_Dirs use ("src");

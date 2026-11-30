@@ -48,22 +48,8 @@ package body ML_KEM.IndCPA is
             end if;
             A (I) (J) := [others => 0];
             Idx := 0;
-            --  The bound is a SPARK-friendly substitute for FIPS 203
-            --  Algorithm 6's unbounded `while j < 256` loop.  With
-            --  SHAKE128 rate = 168 bytes / block, each iteration
-            --  produces 56 candidate 12-bit values, of which ~5/16 are
-            --  rejected (those in [Q, 4096)).  Expected blocks needed
-            --  to fill 256 coefficients is ~5.6.  At 256 blocks we
-            --  have produced 14 336 candidates with mean 11 663
-            --  accepted (45.5× over the 256 needed); the failure
-            --  probability is bounded by the Chernoff tail of a
-            --  Binomial(14336, 0.813) below 256, which is < 2^-1024 and
-            --  therefore well below any realistic adversary's success
-            --  probability.  We document the bound rather than hide it
-            --  behind unbounded recursion so the static stack budget
-            --  remains analyzable.  Pragma_Assert below catches the
-            --  effectively-impossible case where rejection sampling
-            --  did not produce enough valid coefficients within budget.
+            --  Each SHAKE128 block supplies 56 draws of two candidates.
+            --  See SECURITY.md for the open Appendix B exhaustion issue.
             for Block in 1 .. 256 loop
                pragma Loop_Invariant (Idx <= N);
                pragma Loop_Invariant (State.Byte_Pos < State.Rate);
@@ -76,16 +62,8 @@ package body ML_KEM.IndCPA is
                Symmetric.XOF_Squeeze (State, Buf);
                Sampling.RejUniform (Buf, Buf'Length, A (I) (J), Idx);
             end loop;
-            --  SPARK cannot reason about probability, so we cannot
-            --  prove `Idx >= N` after the loop.  The post-condition
-            --  on GenMatrix only requires every coefficient in
-            --  0..Q-1, which the loop invariant maintains regardless
-            --  of whether `Idx` reached `N` (any unfilled slots stay
-            --  at zero, which is in range).  The 256-block bound
-            --  ensures that for every realistic seed (failure
-            --  probability < 2^-1024) the polynomial is fully sampled;
-            --  truncated matrices arise only on adversarially chosen
-            --  seeds outside the cryptographic security model.
+            --  The range invariant also holds for a zero-filled suffix.
+            --  There is currently no fail-closed path if Idx < N here.
          end loop;
       end loop;
    end GenMatrix;

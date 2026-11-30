@@ -11,9 +11,8 @@ tags = ["ml-kem", "post-quantum", "cryptography", "spark", "embedded", "security
 
 long-description = """
 SPARK-proved ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism)
-implementing NIST FIPS 203. Formally verified at SPARK level 2 with zero
-pragma Assume, zero unproved VCs. The 7-layer Cooley-Tukey NTT, BaseMul,
-IndCPA, and FO transform are all proved end-to-end with no escape hatches.
+with contracts for arithmetic, buffer bounds and serialization. See SECURITY.md
+for the scope of the proof and open conformance issues.
 
 All three FIPS 203 parameter sets -- ML-KEM-512, ML-KEM-768, ML-KEM-1024
 -- are supported and selected at build time via the `parameter_set`
@@ -22,10 +21,9 @@ crate configuration variable; default is ML-KEM-768 (NIST Category III).
 Proof techniques are documented in PROOF_NOTES.md and reusable for similar
 lattice / ARX cryptography.
 
-Built on sha3_ada for SHA-3/SHAKE. No heap allocation, pragma Pure, suitable
-for embedded and safety-critical systems. Constant-time execution
-empirically verified via cachegrind (LLd byte-identical). FIPS 140-3
-validation is out of scope. See SECURITY.md for the full threat model.
+Built on sha3_ada for SHA-3/SHAKE. Embedded deployments require an
+application-specific stack budget, entropy source and side-channel review.
+See SECURITY.md for evidence and limitations.
 """
 
 project-files = ["ml_kem_ada.gpr"]
