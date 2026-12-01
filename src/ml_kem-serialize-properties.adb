@@ -105,17 +105,31 @@ is
    begin
       ByteEncode4 (A, B);
       ByteDecode4 (B, R);
-      pragma Assert (for all I in 0 .. 127 => R (2 * I) = A (2 * I));
-      pragma Assert
-        (for all I in 0 .. 127 => R (2 * I + 1) = A (2 * I + 1));
-      pragma Assert
-        (for all K in 0 .. N - 1 =>
-           R (2 * (K / 2)) = A (2 * (K / 2))
-           and then R (2 * (K / 2) + 1) = A (2 * (K / 2) + 1));
-      pragma Assert
-        (for all K in 0 .. N - 1 =>
+      --  Instantiate the byte contracts for one pair before generalizing.
+      for I in B'Range loop
+         declare
+            Low  : constant U8 := U8 (A (2 * I));
+            High : constant U8 := U8 (A (2 * I + 1));
+         begin
+            pragma Assert (Low <= 15 and High <= 15);
+            pragma Assert (B (I) = (Low or Interfaces.Shift_Left (High, 4)));
+            pragma Assert ((B (I) and 16#0F#) = Low);
+            pragma Assert (Interfaces.Shift_Right (B (I), 4) = High);
+            pragma Assert (R (2 * I) = A (2 * I));
+            pragma Assert (R (2 * I + 1) = A (2 * I + 1));
+         end;
+         pragma Loop_Invariant
+           (for all J in B'First .. I =>
+              R (2 * J) = A (2 * J)
+              and then R (2 * J + 1) = A (2 * J + 1));
+      end loop;
+      for K in R'Range loop
+         pragma Assert
            (if K mod 2 = 0 then K = 2 * (K / 2)
-            else K = 2 * (K / 2) + 1));
+            else K = 2 * (K / 2) + 1);
+         pragma Assert (R (K) = A (K));
+         pragma Loop_Invariant (for all J in R'First .. K => R (J) = A (J));
+      end loop;
       pragma Assert (for all K in 0 .. N - 1 => R (K) = A (K));
    end Lemma_Round_Trip_4;
 
