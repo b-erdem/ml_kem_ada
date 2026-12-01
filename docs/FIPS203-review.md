@@ -29,6 +29,8 @@ The review started at GitHub main `fde1628be2d84a89642c11bb9d91ceff0080ffdb` wit
 
 ### Bounded sampling and erasure
 
+The [proposed sampling decision](DEC-005-fail-closed-on-matrix-sampling-exhaustion.md) explains the error contract and alternatives.
+
 The production cap remains 256 SHAKE128 blocks per entry. The isolated
 `tests/boundary` project builds a substitute sampler. In one build it
 delivers exactly 256 coefficients on the final permitted block. In the
