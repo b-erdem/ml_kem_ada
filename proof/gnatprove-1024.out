@@ -9,23 +9,24 @@ Data Dependencies                 .            .                                
 Flow Dependencies                 .            .                                                 .           .          .
 Initialization                  175          175                                                 .           .          .
 Non-Aliasing                      .            .                                                 .           .          .
-Run-time Checks                1229            .    1229 (CVC5 1%, Trivial 1%, Z3 98%, altergo 0%)           .          .
-Assertions                      455            .     455 (CVC5 2%, Trivial 0%, Z3 94%, altergo 4%)           .          .
+Run-time Checks                1239            .    1239 (CVC5 1%, Trivial 1%, Z3 98%, altergo 0%)           .          .
+Assertions                      463            .     463 (CVC5 2%, Trivial 0%, Z3 94%, altergo 4%)           .          .
 Functional Contracts            208            .     208 (CVC5 0%, Trivial 2%, Z3 96%, altergo 2%)           .          .
 LSP Verification                  .            .                                                 .           .          .
 Termination                      36           32                                            4 (Z3)           .          .
 Concurrency                       .            .                                                 .           .          .
 -------------------------------------------------------------------------------------------------------------------------
-Total                          2103    207 (10%)                                        1896 (90%)           .          .
+Total                          2121    207 (10%)                                        1914 (90%)           .          .
 
 
-max steps used for successful proof: 62483
+max steps used for successful proof: 45437
 
 ============================
 Most difficult proved checks
 ============================
 
-No check found with max time greater than 1 second
+sha3-keccak.adb:78:40: index check proved in max 1 seconds
+sha3-keccak.adb:77:41: index check proved in max 1 seconds
 
 ========================
 Detailed analysis report
@@ -130,7 +131,7 @@ in unit ml_kem-serialize-properties, 5 subprograms and packages out of 5 analyze
   ML_KEM.Serialize.Properties.Lemma_Round_Trip_1 at ml_kem-serialize-properties.ads:15 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (15 checks)
   ML_KEM.Serialize.Properties.Lemma_Round_Trip_10 at ml_kem-serialize-properties.ads:21 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (66 checks)
   ML_KEM.Serialize.Properties.Lemma_Round_Trip_12 at ml_kem-serialize-properties.ads:12 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (44 checks)
-  ML_KEM.Serialize.Properties.Lemma_Round_Trip_4 at ml_kem-serialize-properties.ads:18 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (13 checks)
+  ML_KEM.Serialize.Properties.Lemma_Round_Trip_4 at ml_kem-serialize-properties.ads:18 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (31 checks)
 in unit ml_kem-symmetric, 6 subprograms and packages out of 6 analyzed
   ML_KEM.Symmetric at ml_kem-symmetric.ads:3 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
   ML_KEM.Symmetric.Hash_G at ml_kem-symmetric.ads:10 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (1 checks)

@@ -5,7 +5,7 @@ profile = "proved-crypto"
 published = true
 gpr     = "ml_kem_ada.gpr"
 claimed_proof_level = 2
-claimed_vcs = 2103
+claimed_vcs = 2121
 [[exceptions]]
 principle = "P9"
 reason = "Sibling-path [[pins]] are local-workspace dev overrides; the dependency is declared in [[depends-on]] and `alr publish` strips pins. Remove the pin once the sibling crate is in a shared Alire index."

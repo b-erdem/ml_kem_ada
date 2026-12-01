@@ -107,13 +107,21 @@ also applies to consumers whose package manager strips development pins.
 
 ### SPARK evidence
 
-All three final source trees matched the review branch byte for byte. Each
+In the 30 November run, all three source trees matched the review branch byte for byte. Each
 had its own generated parameter selection. GNATprove (Alire 15.1.0) ran the
 complete library project at level 2 with Z3, CVC5 and Alt-Ergo, a 50-second
 per-prover timeout and unproved checks treated as errors. Each configuration
 discharged 2,103 checks, with zero justified or unproved checks. The project
 contains statically unreachable parameter-specific branches in each individual
 build. Running all three configurations covers the alternate selections.
+
+On 1 December, the first hosted x86_64 proof run could not establish the
+four-bit serialization lemma for odd coefficient indices. The revised ghost
+lemma proves the low and high nibbles of one byte and then extends the
+result to every coefficient. The encoder, decoder and their public
+contracts are unchanged. Each parameter set discharged 2,121 checks on AArch64
+with zero justified or unproved checks. The hosted x86_64 proof jobs also
+passed for all three parameter sets.
 
 [ML-KEM-512 proof output](../proof/gnatprove-512.out) · [ML-KEM-768 proof output](../proof/gnatprove.out) · [ML-KEM-1024 proof output](../proof/gnatprove-1024.out)
 
