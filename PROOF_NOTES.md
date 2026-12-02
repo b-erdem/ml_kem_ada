@@ -282,10 +282,11 @@ What is *not* proved (and would require substantially more work):
   shape, but compiler optimisations could reorder them. Adding
   `pragma Inspection_Point` on secret-dependent values would be
   conservative.
-* **The 5-block budget in `GenMatrix`** is a deviation from FIPS 203
-  Algorithm 6 (which loops indefinitely until 256 valid samples).
-  Probability of failure is statistically negligible but nonzero.
-  See the inline comment in `ml_kem-indcpa.adb`.
+* **Bounded matrix sampling.** `Sample_Entry` admits an entry only after
+  all 256 coefficients have been filled. `Matrix_Product` clears a partial
+  result on failure. The functional tests replace the sampler in an isolated
+  build to exercise both outcomes on the last permitted block.
+  See [SECURITY.md](SECURITY.md).
 
 ## References
 

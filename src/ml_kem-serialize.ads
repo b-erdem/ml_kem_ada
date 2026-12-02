@@ -27,6 +27,8 @@ package ML_KEM.Serialize is
             and then R (3 * I + 2) =
               U8 (Interfaces.Shift_Right (U16 (A (2 * I + 1)), 4)));
 
+   --  Raw 12-bit unpacking. Noncanonical words may exceed Q - 1.
+   --  Validate received encapsulation keys at the KEM boundary.
    procedure ByteDecode12 (A : Byte_Array_384; R : out Polynomial)
      with Post =>
        (for all I in 0 .. N - 1 => R (I) in 0 .. 4095)
@@ -39,6 +41,11 @@ package ML_KEM.Serialize is
           and then R (2 * I + 1) =
             I16 (Interfaces.Shift_Right (U16 (A (3 * I + 1)), 4)
                  or Interfaces.Shift_Left (U16 (A (3 * I + 2)), 4)));
+
+   --  FIPS 203 Algorithm 6 for d = 12. Key validation checks the raw
+   --  encoding before this reduction can map a noncanonical word to zero.
+   procedure ByteDecode12_Mod_Q (A : Byte_Array_384; R : out Polynomial)
+     with Post => (for all V of R => V in 0 .. Q - 1);
 
    procedure ByteEncode1 (A : Polynomial; R : out Byte_Array_32)
      with

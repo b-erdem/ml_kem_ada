@@ -1,3 +1,5 @@
+with SHA3;
+with SHA3.Wipe;
 with ML_KEM.IndCPA;
 with ML_KEM.Symmetric;
 with ML_KEM.Verify;
@@ -44,6 +46,33 @@ package body ML_KEM.KEM is
       return Bad = 0;
    end Valid_Encaps_Key;
 
+   function Valid_Decaps_Key (SK : Byte_Array) return Boolean is
+      Hash_Offset : constant := Indcpa_SK_Bytes + PK_Bytes;
+      Computed    : Byte_Array_32;
+   begin
+      if SK'Length /= SK_Bytes then
+         return False;
+      end if;
+      Symmetric.Hash_H (SK (Indcpa_SK_Bytes .. Hash_Offset - 1), Computed);
+      return Verify.Verify
+        (Computed, SK (Hash_Offset .. Hash_Offset + Sym_Bytes - 1)) = 1;
+   end Valid_Decaps_Key;
+
+   --  Algorithm 18, step 7. Absorb both inputs into the same SHAKE256
+   --  state. This avoids a concatenation buffer on the decapsulation stack.
+   procedure Rejection_Key
+     (Z : Byte_Array_32; CT : Byte_Array; Result : out Byte_Array_32)
+     with Pre => CT'First = 0 and then CT'Length = CT_Bytes
+   is
+      State : SHA3.Sponge_State;
+   begin
+      SHA3.Init (State, SHA3.SHAKE256_Rate, SHA3.SHAKE_Domain);
+      SHA3.Absorb (State, SHA3.Byte_Array (Z));
+      SHA3.Absorb (State, SHA3.Byte_Array (CT));
+      SHA3.Squeeze (State, SHA3.Byte_Array (Result));
+      SHA3.Wipe.Wipe_Sponge_State (State);
+   end Rejection_Key;
+
    procedure Copy_Bytes
      (Dst : out Byte_Array; Src : Byte_Array)
    is
@@ -62,14 +91,11 @@ package body ML_KEM.KEM is
       SK   : out Byte_Array;
       Seed : Byte_Array_64)
    is
-      Indcpa_SK : Byte_Array (0 .. Indcpa_SK_Bytes - 1);
       H_Pk      : Byte_Array_32;
    begin
       PK := [others => 0];
       SK := [others => 0];
-      IndCPA.KeyGen (PK, Indcpa_SK, Byte_Array_32 (Seed (0 .. 31)));
-      Copy_Bytes (SK (SK'First .. SK'First + Indcpa_SK_Bytes - 1),
-                  Indcpa_SK);
+      IndCPA.KeyGen (PK, SK (0 .. Indcpa_SK_Bytes - 1), Byte_Array_32 (Seed (0 .. 31)));
       Copy_Bytes
         (SK (SK'First + Indcpa_SK_Bytes
              .. SK'First + Indcpa_SK_Bytes + PK_Bytes - 1),
@@ -83,20 +109,6 @@ package body ML_KEM.KEM is
         (SK (SK'First + Indcpa_SK_Bytes + PK_Bytes + 32
              .. SK'First + Indcpa_SK_Bytes + PK_Bytes + 63),
          Seed (32 .. 63));
-      --  Indcpa_SK is a copy of the IndCPA secret-key polynomials.
-      --  Wipe before scope end. (PK and H_Pk are public.) The
-      --  pragma Warnings disables the legitimate "set but not used"
-      --  diagnostic for these intentional wipes — they exist
-      --  precisely to overwrite secrets before stack reuse, and the
-      --  Wipe procedures live in a separate compilation unit with
-      --  Inline => False so the optimizer cannot prove them dead at
-      --  -O2 without LTO. Builds using LTO must additionally pass
-      --  `-fno-builtin-memset` or call `explicit_bzero(3)`.
-      pragma Warnings (Off, """*"" is set by ""*"" but not used after the call");
-      pragma Warnings (Off, "statement has no effect");
-      Wipe.Wipe_Byte_Array (Indcpa_SK);
-      pragma Warnings (On, """*"" is set by ""*"" but not used after the call");
-      pragma Warnings (On, "statement has no effect");
    end KeyGen;
 
    procedure Encapsulate
@@ -112,7 +124,14 @@ package body ML_KEM.KEM is
       Buf (0 .. 31) := M;
       Symmetric.Hash_H (PK, Byte_Array_32 (Buf (32 .. 63)));
       Symmetric.Hash_G (Buf, KR);
-      IndCPA.Encrypt (CT, PK, M, Byte_Array_32 (KR (32 .. 63)));
+      begin
+         IndCPA.Encrypt (CT, PK, M, Byte_Array_32 (KR (32 .. 63)));
+      exception
+         when Sampling_Error =>
+            Wipe.Wipe_Byte_Array (KR);
+            Wipe.Wipe_Byte_Array (Buf);
+            raise;
+      end;
       SS := Byte_Array_32 (KR (0 .. 31));
       --  KR holds (K || coins); Buf holds (m || H(pk)). Both reveal
       --  the established shared secret, so wipe before scope end.
@@ -151,42 +170,57 @@ package body ML_KEM.KEM is
       Pk_Off    : constant Natural := Sk_Off + Indcpa_SK_Bytes;
       Hp_Off    : constant Natural := Pk_Off + PK_Bytes;
       Z_Off     : constant Natural := Hp_Off + Sym_Bytes;
-      Indcpa_SK : Byte_Array (0 .. Indcpa_SK_Bytes - 1);
-      Indcpa_PK : Byte_Array (0 .. PK_Bytes - 1);
+      subtype Packed_PK is Byte_Array (0 .. PK_Bytes - 1);
       Buf       : Byte_Array_64;
       KR        : Byte_Array_64;
       CMP       : Byte_Array (0 .. CT_Bytes - 1);
-      Fail      : U8;
+      Match     : Byte_Array (0 .. 0);
       Tmp       : Byte_Array_32;
    begin
       Buf := [others => 0];
-      Copy_Bytes (Indcpa_SK, SK (Sk_Off .. Sk_Off + Indcpa_SK_Bytes - 1));
-      Copy_Bytes (Indcpa_PK, SK (Pk_Off .. Pk_Off + PK_Bytes - 1));
       IndCPA.Decrypt
-        (Byte_Array_32 (Buf (0 .. 31)), CT, Indcpa_SK);
+        (Byte_Array_32 (Buf (0 .. 31)), CT, SK (Sk_Off .. Pk_Off - 1));
       Buf (32 .. 63) := SK (Hp_Off .. Hp_Off + 31);
       Symmetric.Hash_G (Buf, KR);
-      IndCPA.Encrypt
-        (CMP, Indcpa_PK,
-         Byte_Array_32 (Buf (0 .. 31)),
-         Byte_Array_32 (KR (32 .. 63)));
-      Fail := Verify.Verify (CT, CMP);
-      Symmetric.PRF (Byte_Array_32 (SK (Z_Off .. Z_Off + 31)), 0, Tmp);
+      begin
+         IndCPA.Encrypt
+           (CMP, Packed_PK (SK (Pk_Off .. Hp_Off - 1)),
+            Byte_Array_32 (Buf (0 .. 31)), Byte_Array_32 (KR (32 .. 63)));
+      exception
+         when Sampling_Error =>
+            Wipe.Wipe_Byte_Array (Buf);
+            Wipe.Wipe_Byte_Array (KR);
+            raise;
+      end;
+      Match := [0 => Verify.Verify (CT, CMP)];
+      Rejection_Key (Byte_Array_32 (SK (Z_Off .. Z_Off + 31)), CT, Tmp);
       SS := Byte_Array_32 (KR (0 .. 31));
-      Verify.CMOV (SS, Tmp, 1 - Fail);
-      --  Indcpa_SK is a local copy of the IndCPA secret-key polynomials.
+      Verify.CMOV (SS, Tmp, 1 - Match (0));
       --  Buf holds (m' || H(pk)), KR holds (K' || coins'), Tmp is the
       --  rejection-secret K_bar. All reveal the shared secret or
-      --  long-term key material; wipe before scope end. Indcpa_PK and
-      --  CMP are public, so no need to wipe.
+      --  long-term key material. CMP and the comparison result also
+      --  depend on the recovered message (FIPS 203 sections 3.3 and 6.3).
       pragma Warnings (Off, """*"" is set by ""*"" but not used after the call");
       pragma Warnings (Off, "statement has no effect");
-      Wipe.Wipe_Byte_Array (Indcpa_SK);
       Wipe.Wipe_Byte_Array (Buf);
       Wipe.Wipe_Byte_Array (KR);
       Wipe.Wipe_Byte_Array (Tmp);
+      Wipe.Wipe_Byte_Array (CMP);
+      Wipe.Wipe_Byte_Array (Match);
       pragma Warnings (On, """*"" is set by ""*"" but not used after the call");
       pragma Warnings (On, "statement has no effect");
    end Decapsulate;
+
+   procedure Decapsulate_Checked
+     (SS : out Byte_Array_32; Ok : out Boolean; CT, SK : Byte_Array)
+   is
+   begin
+      Ok := CT'Length = CT_Bytes and then Valid_Decaps_Key (SK);
+      if Ok then
+         Decapsulate (SS, CT, SK);
+      else
+         SS := [others => 0];
+      end if;
+   end Decapsulate_Checked;
 
 end ML_KEM.KEM;

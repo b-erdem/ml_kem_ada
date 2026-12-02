@@ -34,10 +34,44 @@ procedure Test_ML_KEM is
       end if;
    end Check;
 
+   procedure Check_Decode12 is
+      Bytes : ML_KEM.Byte_Array_384;
+      Raw, Canonical : ML_KEM.Polynomial;
+      Correct : Boolean := True;
+   begin
+      --  Sweep all 12-bit words in both packed positions in reverse order.
+      for Block in 0 .. 31 loop
+         for I in 0 .. 127 loop
+            declare
+               X : constant Natural := 128 * Block + I;
+               Y : constant Natural := 4095 - X;
+            begin
+               Bytes (3 * I) := ML_KEM.U8 (X mod 256);
+               Bytes (3 * I + 1) := ML_KEM.U8 (X / 256 + 16 * (Y mod 16));
+               Bytes (3 * I + 2) := ML_KEM.U8 (Y / 16);
+            end;
+         end loop;
+         ML_KEM.Serialize.ByteDecode12 (Bytes, Raw);
+         ML_KEM.Serialize.ByteDecode12_Mod_Q (Bytes, Canonical);
+         for I in 0 .. 127 loop
+            declare
+               X : constant ML_KEM.I16 := ML_KEM.I16 (128 * Block + I);
+               Y : constant ML_KEM.I16 := 4095 - X;
+            begin
+               Correct := Correct and Raw (2 * I) = X and Raw (2 * I + 1) = Y
+                 and Canonical (2 * I) = X mod ML_KEM.Q
+                 and Canonical (2 * I + 1) = Y mod ML_KEM.Q;
+            end;
+         end loop;
+      end loop;
+      Check ("Raw and canonical decoding of every 12-bit word", Correct);
+   end Check_Decode12;
+
    Zero_Poly : constant ML_KEM.Polynomial := [others => 0];
 
 begin
    Put_Line ("=== ML-KEM Phase 1 + 2 Tests ===");
+   Check_Decode12;
    New_Line;
 
    declare
@@ -63,6 +97,20 @@ begin
    end;
 
    declare
+      Correct : Boolean := True;
+   begin
+      for X in ML_KEM.I16 loop
+         declare
+            Expected : constant Integer :=
+              (Integer (X) + ML_KEM.Q_Half) mod ML_KEM.Q - ML_KEM.Q_Half;
+         begin
+            Correct := Correct and ML_KEM.Reduce.Barrett_Reduce (X) = ML_KEM.I16 (Expected);
+         end;
+      end loop;
+      Check ("Centered reduction over all signed coefficients", Correct);
+   end;
+
+   declare
       V : ML_KEM.I16;
    begin
       V := ML_KEM.Reduce.Montgomery_Reduce (0);
@@ -71,6 +119,26 @@ begin
       V := ML_KEM.Reduce.Montgomery_Reduce
              (ML_KEM.I32 (ML_KEM.Mont) * ML_KEM.I32 (1));
       Check ("Montgomery_Reduce(Mont*1) = 1", V = 1);
+   end;
+
+   declare
+      Bound : constant := ML_KEM.Q * 2**15;
+      Bases : constant array (1 .. 3) of ML_KEM.I32 :=
+        [-Bound, -2**15, Bound - 2**16];
+      Correct : Boolean := True;
+   begin
+      for Base of Bases loop
+         for Low in ML_KEM.I32 range 0 .. 2**16 - 1 loop
+            declare
+               X : constant ML_KEM.I32 := Base + Low;
+               Y : constant ML_KEM.I32 := ML_KEM.I32 (ML_KEM.Reduce.Montgomery_Reduce (X));
+            begin
+               Correct := Correct and Y in -ML_KEM.Q .. ML_KEM.Q
+                 and (Y * 2**16 - X) mod ML_KEM.Q = 0;
+            end;
+         end loop;
+      end loop;
+      Check ("Montgomery congruence across low words and signed extremes", Correct);
    end;
 
    declare
@@ -179,6 +247,7 @@ begin
    begin
       ML_KEM.NTT.NTT (A);
       Check ("NTT(non-zero) changes poly", A /= Orig);
+      ML_KEM.Poly.Poly_Reduce (A);  --  Meet the inverse transform input bound.
       ML_KEM.NTT.InvNTT (A);
       ML_KEM.Poly.Poly_Reduce (A);
       Check ("NTT roundtrip * R: constant poly",
@@ -190,6 +259,7 @@ begin
       A : ML_KEM.Polynomial := [0 => 100, 1 => -50, others => 0];
    begin
       ML_KEM.NTT.NTT (A);
+      ML_KEM.Poly.Poly_Reduce (A);  --  Meet the inverse transform input bound.
       ML_KEM.NTT.InvNTT (A);
       ML_KEM.Poly.Poly_Reduce (A);
       Check ("NTT roundtrip * R: idx0",
@@ -228,6 +298,32 @@ begin
       ML_KEM.Poly.Poly_ToggleNeg (A);
       Check ("Poly_ToggleNeg",
              (for all I in 0 .. ML_KEM.N - 1 => A (I) = -A_Copy (I)));
+   end;
+
+   --  Cover the complete I16 domain accepted by Poly_ToMsg. The
+   --  reference uses exact quarter-q decision thresholds on residues.
+   declare
+      A        : ML_KEM.Polynomial;
+      Msg      : ML_KEM.Byte_Array_32;
+      Expected : ML_KEM.Byte_Array_32;
+      Correct  : Boolean := True;
+   begin
+      for Batch in 0 .. 255 loop
+         Expected := [others => 0];
+         for I in A'Range loop
+            A (I) := ML_KEM.I16 (Integer (ML_KEM.I16'First) + Batch * ML_KEM.N + I);
+            declare
+               Four_X : constant Integer := 4 * (Integer (A (I)) mod ML_KEM.Q);
+            begin
+               if Four_X > ML_KEM.Q and then Four_X < 3 * ML_KEM.Q then
+                  Expected (I / 8) := Expected (I / 8) or 2 ** (I mod 8);
+               end if;
+            end;
+         end loop;
+         ML_KEM.Poly.Poly_ToMsg (A, Msg);
+         Correct := Correct and Msg = Expected;
+      end loop;
+      Check ("Compress_1 rounding over all signed coefficients", Correct);
    end;
 
    New_Line;
@@ -398,6 +494,29 @@ begin
       ML_KEM.KEM.KeyGen (PK, SK, Seed);
       Check ("Valid_Encaps_Key: freshly generated PK is valid",
              ML_KEM.KEM.Valid_Encaps_Key (PK));
+
+      declare
+         Bad_SK  : ML_KEM.Byte_Array := SK;
+         Empty   : ML_KEM.Byte_Array (0 .. -1);
+         CT      : ML_KEM.Byte_Array (0 .. ML_KEM.CT_Bytes - 1) := [others => 255];
+         SS      : ML_KEM.Byte_Array_32 := [others => 255];
+         M       : constant ML_KEM.Byte_Array_32 := [others => 17];
+         Ok      : Boolean;
+      begin
+         ML_KEM.KEM.Encapsulate_Checked (CT, SS, Ok, Empty, M);
+         Check ("Checked encapsulation refuses a missing key", not Ok and SS = [SS'Range => 0]
+                and CT = [CT'Range => 0]);
+         Bad_SK (ML_KEM.Indcpa_SK_Bytes) := Bad_SK (ML_KEM.Indcpa_SK_Bytes) xor 1;
+         SS := [others => 255];
+         ML_KEM.KEM.Decapsulate_Checked (SS, Ok, CT, Bad_SK);
+         Check ("Checked decapsulation verifies the embedded public key", not Ok and SS = [SS'Range => 0]);
+         SS := [others => 255];
+         ML_KEM.KEM.Decapsulate_Checked (SS, Ok, Empty, SK);
+         Check ("Checked decapsulation refuses a missing ciphertext", not Ok and SS = [SS'Range => 0]);
+         SS := [others => 255];
+         ML_KEM.KEM.Decapsulate_Checked (SS, Ok, CT, Empty);
+         Check ("Checked decapsulation refuses a missing key", not Ok and SS = [SS'Range => 0]);
+      end;
 
       --  Wrong length must be rejected.
       declare

@@ -54,6 +54,28 @@ package body ML_KEM.Serialize is
       end loop;
    end ByteDecode12;
 
+   procedure ByteDecode12_Mod_Q (A : Byte_Array_384; R : out Polynomial) is
+      function Canonical (Word : I16) return I16
+        with Pre => Word in 0 .. 4095,
+             Post => Canonical'Result = Word mod Q
+                     and then Canonical'Result in 0 .. Q - 1
+      is
+         --  A 12-bit word needs at most one subtraction. Underflow
+         --  sets the top bit, restoring Q through an all-ones mask.
+         D    : constant U16 := U16 (Word) - U16 (Q);
+         Mask : constant U16 := 0 - Interfaces.Shift_Right (D, 15);
+      begin
+         return I16 (D + (Mask and U16 (Q)));
+      end Canonical;
+   begin
+      ByteDecode12 (A, R);
+      for I in R'Range loop
+         pragma Loop_Invariant (for all J in 0 .. I - 1 => R (J) in 0 .. Q - 1);
+         pragma Loop_Invariant (for all J in I .. R'Last => R (J) in 0 .. 4095);
+         R (I) := Canonical (R (I));
+      end loop;
+   end ByteDecode12_Mod_Q;
+
    procedure ByteEncode1 (A : Polynomial; R : out Byte_Array_32) is
    begin
       R := [others => 0];

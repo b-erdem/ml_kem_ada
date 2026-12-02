@@ -1,3 +1,4 @@
+with ML_KEM.Wipe;
 with ML_KEM.Reduce;
 with Interfaces;
 
@@ -85,7 +86,7 @@ package body ML_KEM.Poly is
    end Poly_ToMont;
 
    procedure Compress_Du (A : Polynomial; R : out Byte_Array_320) is
-      T : array (0 .. 7) of U16;
+      T : aliased Wipe.Compression_Group;
       U : I16;
    begin
       R := [others => 0];
@@ -113,6 +114,7 @@ package body ML_KEM.Poly is
                                  or Interfaces.Shift_Left (T (7), 6)) and 16#FF#);
           R (10 * I + 9) := U8 (Interfaces.Shift_Right (T (7), 2));
       end loop;
+      Wipe.Wipe_Group (T);
    end Compress_Du;
 
    procedure Decompress_Du (A : Byte_Array_320; R : out Polynomial) is
@@ -160,7 +162,7 @@ package body ML_KEM.Poly is
    end Decompress_Du;
 
    procedure Compress_Dv (A : Polynomial; R : out Byte_Array_128) is
-      T : array (0 .. 7) of U16;
+      T : aliased Wipe.Compression_Group;
       U : I16;
    begin
       R := [others => 0];
@@ -180,6 +182,7 @@ package body ML_KEM.Poly is
          R (4 * I + 3) := U8 (T (6))
                           or U8 (Interfaces.Shift_Left (T (7), 4));
       end loop;
+      Wipe.Wipe_Group (T);
    end Compress_Dv;
 
    procedure Decompress_Dv (A : Byte_Array_128; R : out Polynomial) is
@@ -223,7 +226,7 @@ package body ML_KEM.Poly is
    --    byte 9  : T6[10: 6] | T7[ 2: 0] << 5
    --    byte 10 : T7[10: 3]
    procedure Compress_11 (A : Polynomial; R : out Byte_Array_352) is
-      T : array (0 .. 7) of U16;
+      T : aliased Wipe.Compression_Group;
       U : I16;
    begin
       R := [others => 0];
@@ -253,6 +256,7 @@ package body ML_KEM.Poly is
                                 or Interfaces.Shift_Left (T (7), 5)) and 16#FF#);
          R (11 * I + 10) := U8 (Interfaces.Shift_Right (T (7), 3) and 16#FF#);
       end loop;
+      Wipe.Wipe_Group (T);
    end Compress_11;
 
    procedure Decompress_11 (A : Byte_Array_352; R : out Polynomial) is
@@ -305,7 +309,7 @@ package body ML_KEM.Poly is
    --    byte 3 : T4[4]   | T5[4:0] << 1 | T6[1:0] << 6
    --    byte 4 : T6[4:2] | T7[4:0] << 3
    procedure Compress_5 (A : Polynomial; R : out Byte_Array_160) is
-      T : array (0 .. 7) of U16;
+      T : aliased Wipe.Compression_Group;
       U : I16;
    begin
       R := [others => 0];
@@ -333,6 +337,7 @@ package body ML_KEM.Poly is
                                or Interfaces.Shift_Left (T (7), 3))
                               and 16#FF#);
       end loop;
+      Wipe.Wipe_Group (T);
    end Compress_5;
 
    procedure Decompress_5 (A : Byte_Array_160; R : out Polynomial) is
@@ -402,20 +407,16 @@ package body ML_KEM.Poly is
    end Poly_FromMsg;
 
    procedure Poly_ToMsg (A : Polynomial; R : out Byte_Array_32) is
-      V : I32;
-      F : I32;
+      X   : U32;
+      Bit : U8;
    begin
       R := [others => 0];
-      for I in 0 .. 31 loop
+      for I in R'Range loop
          for J in 0 .. 7 loop
-            V := 2 * I32 (A (8 * I + J)) + 1665;
-            F := V / I32 (Q);
-            if V < 0 and then V rem I32 (Q) /= 0 then
-               F := F - 1;
-            end if;
-            if F mod 2 = 1 then
-               R (I) := R (I) or Interfaces.Shift_Left (U8 (1), J);
-            end if;
+            --  Compress_1(x) = round(2*x/q) mod 2 (FIPS 203 eq. 4.7).
+            X := U32 (Freeze (A (8 * I + J)));
+            Bit := U8 (((2 * X + Q_Half) / Q) mod 2);
+            R (I) := R (I) or Interfaces.Shift_Left (Bit, J);
          end loop;
       end loop;
    end Poly_ToMsg;

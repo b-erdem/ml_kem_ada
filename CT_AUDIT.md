@@ -5,6 +5,18 @@ control flow performed in 2026-05. It is a static analysis pass; the
 empirical verification (Step 3 of the CT plan) is a separate
 deliverable.
 
+## November 2026 implementation review
+
+The measurements and compiler assumptions below describe the earlier
+implementation. Inspection of GNAT 15.2.0 AArch64 Linux objects at the
+library's default `-O2` showed conditional branches on the arithmetic
+sign in the old Barrett and Montgomery routines. The revised routines
+remove the signed correction branches. The conditional jumps remaining
+in these two functions go to runtime range or overflow checks. The
+accepted input ranges exclude those failure paths. The revised
+`Poly_ToMsg` uses an unsigned bit calculation. A complete target-binary
+timing and side-channel evaluation remains open.
+
 ## Audit scope
 
 A line is flagged **secret-dependent** if the value being branched

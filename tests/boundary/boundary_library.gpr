@@ -1,0 +1,13 @@
+library project Boundary_Library extends "../../ml_kem_ada.gpr" is
+   type Boundary_Mode is ("stall", "last");
+   Mode : Boundary_Mode := external ("BOUNDARY", "stall");
+   for Source_Dirs use ("sampler");
+   for Library_Name use "boundary_ml_kem";
+   for Object_Dir use "obj/" & Mode & "/lib";
+   for Library_Dir use "lib/" & Mode;
+   package Compiler is
+      for Switches ("Ada") use ML_KEM_Ada.Compiler'Switches ("Ada");
+      for Switches ("ml_kem-sampling.adb") use
+        ML_KEM_Ada.Compiler'Switches ("Ada") & ("-gnateDMode=" & Mode);
+   end Compiler;
+end Boundary_Library;
