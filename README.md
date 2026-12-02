@@ -40,14 +40,10 @@ and verification scope.
 
 ## Installation
 
-```toml
-[[depends-on]]
-ml_kem = "~1.0"
-sha3       = "~1.0.1"
+Add the indexed release to your application. Alire resolves the SHA3 dependency.
 
-[[pins]]
-ml_kem = { url = "https://github.com/b-erdem/ml_kem_ada" }
-sha3       = { url = "https://github.com/b-erdem/sha3_ada" }
+```sh
+alr with 'ml_kem~1.1.0'
 ```
 
 ## Quick start

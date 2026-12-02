@@ -1,6 +1,6 @@
 name = "ml_kem"
 description = "SPARK-proved ML-KEM (FIPS 203) lattice-based key encapsulation"
-version = "1.0.0"
+version = "1.1.0"
 
 authors = ["Baris Erdem"]
 maintainers = ["Baris Erdem <brserdem@proton.me>"]
@@ -34,6 +34,3 @@ parameter_set = { type = "Enum", values = ["ML_KEM_512", "ML_KEM_768", "ML_KEM_1
 [[depends-on]]
 gnat = ">=14.2.1"
 sha3 = "~1.0.1"
-
-[[pins]]
-sha3 = { url = "https://github.com/b-erdem/sha3_ada.git", commit = "f81c47ce051793e768dd9992b861d13094bd718e" }
