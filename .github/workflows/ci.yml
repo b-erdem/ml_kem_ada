@@ -67,31 +67,33 @@ jobs:
             --prover=z3,cvc5,altergo --timeout=50 --report=fail --checks-as-errors=on
 
   ct-harness:
-    name: Constant-time empirical (timing + cache)
+    name: Record decapsulation timing and cache counters (ML-KEM-${{ matrix.parameter }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        parameter: [512, 768, 1024]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Alire and valgrind
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y valgrind
-
       - uses: alire-project/setup-alire@v4
         with:
           version: '2.1.0'
 
-      - name: Build CT harness (optional, workspace-only)
-        # The empirical CT harness (ct_harness) is a separate,
-        # not-yet-published workspace crate; in a standalone checkout it
-        # is absent and this step skips. The committed CT evidence for
-        # this crate lives in the repository (cachegrind LLd identity,
-        # dudect Welch t) and is re-measured in the workspace. A
-        # working-directory: pointing at the sibling would fail before
-        # the guard could run, hence the in-script check.
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+
+      - name: Measure both input classes
+        working-directory: tests
+        env:
+          PARAMETER: ${{ matrix.parameter }}
         run: |
-          if [ -d ../ct_harness ]; then
-            (cd ../ct_harness && alr -n build)
-          else
-            echo "::notice::ct_harness not available in standalone checkout; skipping empirical CT step"
-          fi
+          printf '\n[configuration.values]\nml_kem.parameter_set = "ML_KEM_%s"\n' "$PARAMETER" >> alire.toml
+          alr -n build
+          alr -n exec -- gprbuild -p -P reference/reference.gpr
+          python3 reference/measure_ci.py "$RUNNER_TEMP/measurements"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml-kem-${{ matrix.parameter }}-measurements
+          path: ${{ runner.temp }}/measurements
+          if-no-files-found: error
