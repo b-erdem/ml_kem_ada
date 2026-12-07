@@ -26,6 +26,11 @@ package body Reference_Cases is
       KEM.Decapsulate (Result, CT, SK);
    end Decap;
 
+   procedure Cache_Sample is
+   begin
+      Decap;
+   end Cache_Sample;
+
    procedure Select_Class (Modified : Interfaces.C.int) is
    begin
       CT (CT'Last) := Original xor U8 (Modified);

@@ -130,3 +130,10 @@ The test harness reads public vectors from the pinned NIST corpus and checks the
 The published FIPS 203 potential updates concern the Appendix A twiddle-table explanation and an Algorithm 15 comment. Neither changes the algorithm requirements used in these findings.
 
 [Final FIPS 203 and potential updates](https://csrc.nist.gov/pubs/fips/203/final) · [NIST key generation samples](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/ML-KEM-keyGen-FIPS203) · [NIST encapsulation, decapsulation and key-check samples](https://github.com/usnistgov/ACVP-Server/tree/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files/ML-KEM-encapDecap-FIPS203)
+
+Standalone Linux CI uses the in-repository reference driver for all three
+parameter sets. It records 15,000 timing pairs and separate Callgrind cache
+profiles for valid and modified ciphertexts. The cache profiles cover one
+decapsulation after setup. A successful job means that both measurements
+ran and produced readable counters. The uploaded profiles and timing
+statistic describe that runner, build and pair of inputs.

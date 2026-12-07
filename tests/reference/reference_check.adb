@@ -8,7 +8,17 @@ procedure Reference_Check is
    Pairs : Interfaces.C.int := 15_000;
 begin
    if Ada.Command_Line.Argument_Count > 0 then
-      Pairs := Interfaces.C.int'Value (Ada.Command_Line.Argument (1));
+      declare
+         Mode : constant String := Ada.Command_Line.Argument (1);
+      begin
+         if Mode = "cache-0" or else Mode = "cache-1" then
+            Reference_Cases.Prepare;
+            Reference_Cases.Select_Class (Boolean'Pos (Mode = "cache-1"));
+            Reference_Cases.Cache_Sample;
+            return;
+         end if;
+         Pairs := Interfaces.C.int'Value (Mode);
+      end;
    end if;
    if Pairs < 0 or Pairs = 1 then
       raise Constraint_Error with "use zero for stack only, or at least two pairs";
